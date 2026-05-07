@@ -1,0 +1,122 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Primitive Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 2. Entity Validations
+    function isValidUser(data) {
+      return data.uid is string && (data.uid == request.auth.uid) &&
+             data.email is string && data.email.size() <= 256 &&
+             data.phone is string && data.phone.size() <= 20 &&
+             data.role in ['candidate', 'employer', 'admin'] &&
+             (data.displayName == null || (data.displayName is string && data.displayName.size() <= 128));
+    }
+
+    function isValidVacancy(data) {
+      return data.employerId is string && data.employerId == request.auth.uid &&
+             data.title is string && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 5000 &&
+             data.district is string && data.district.size() <= 100 &&
+             data.sector is string && data.sector.size() <= 100;
+    }
+
+    function isValidApplication(data) {
+      return data.candidateId is string && data.candidateId == request.auth.uid &&
+             data.vacancyId is string &&
+             data.status in ['pending', 'viewed', 'shortlisted', 'accepted', 'rejected'];
+    }
+
+    // 3. Collection Rules
+
+    // Users
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'skills', 'companyName', 'location', 'updatedAt'])
+      );
+    }
+
+    // Admins helper collection
+    match /admins/{userId} {
+      allow read: if isSignedIn();
+    }
+
+    // Vacancies
+    match /vacancies/{vacancyId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidVacancy(incoming()) && isValidId(vacancyId);
+      allow update: if (isOwner(existing().employerId) || isAdmin()) && isValidVacancy(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'district', 'sector', 'salaryRange', 'updatedAt'])
+      );
+      allow delete: if isOwner(existing().employerId) || isAdmin();
+    }
+
+    // Applications
+    match /applications/{applicationId} {
+      // Candidates can see their own applications, employers can see applications for their vacancies
+      allow get: if isSignedIn() && (
+        isOwner(existing().candidateId) || 
+        isOwner(get(/databases/$(database)/documents/vacancies/$(existing().vacancyId)).data.employerId) ||
+        isAdmin()
+      );
+      
+      allow list: if isSignedIn() && (
+        (request.query.limit <= 100 && resource.data.candidateId == request.auth.uid) ||
+        (request.query.limit <= 100 && isOwner(get(/databases/$(database)/documents/vacancies/$(resource.data.vacancyId)).data.employerId)) ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidApplication(incoming()) && isValidId(applicationId);
+      
+      allow update: if isSignedIn() && (
+        // Candidate can only cancel or update cover letter
+        (isOwner(existing().candidateId) && incoming().diff(existing()).affectedKeys().hasOnly(['coverLetter', 'resumeUrl', 'updatedAt'])) ||
+        // Employer can update status
+        (isOwner(get(/databases/$(database)/documents/vacancies/$(existing().vacancyId)).data.employerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+        isAdmin()
+      );
+      
+      allow delete: if isOwner(existing().candidateId) || isAdmin();
+    }
+
+    // Sector Stats
+    match /sectorStats/{sectorId} {
+      allow read: if true;
+      allow write: if isAdmin(); // Only admin or system (via admin priv) should update stats directly, or we use triggers if available
+    }
+  }
+}

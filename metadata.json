@@ -1,0 +1,6 @@
+{
+  "name": "Job-Hunter",
+  "description": "Hududiy ish qidirish portali (Nukus, Qo'ng'irot, Mo'ynoq va b.). Ish beruvchilar va nomzodlar uchun maxsus platforma.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["firebase", "express", "dark-mode"]
+}

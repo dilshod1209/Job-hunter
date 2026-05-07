@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile for candidates, employers, and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["candidate", "employer", "admin"] },
+        "bio": { "type": "string" },
+        "skills": { "type": "array" },
+        "companyName": { "type": "string" },
+        "location": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Vacancy": {
+      "title": "Vacancy",
+      "description": "Job posting created by an employer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "employerId": { "type": "string" },
+        "employerName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "district": { "type": "string" },
+        "sector": { "type": "string" },
+        "salaryRange": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employerId", "title", "district", "sector"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "Job application submitted by a candidate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "vacancyId": { "type": "string" },
+        "candidateId": { "type": "string" },
+        "candidateName": { "type": "string" },
+        "resumeUrl": { "type": "string" },
+        "coverLetter": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "viewed", "shortlisted", "accepted", "rejected"] },
+        "appliedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vacancyId", "candidateId", "status"]
+    },
+    "SectorStat": {
+      "title": "SectorStat",
+      "description": "Statistics for demand and supply in a specific sector.",
+      "type": "object",
+      "properties": {
+        "sector": { "type": "string" },
+        "vacancyCount": { "type": "integer" },
+        "candidateCount": { "type": "integer" }
+      },
+      "required": ["sector"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Stored user profiles."
+    },
+    "/vacancies/{vacancyId}": {
+      "schema": "Vacancy",
+      "description": "Job postings."
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Job applications."
+    },
+    "/sectorStats/{sectorId}": {
+      "schema": "SectorStat",
+      "description": "Aggregated stats for sectors."
+    }
+  }
+}
